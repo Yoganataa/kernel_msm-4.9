@@ -112,10 +112,6 @@ jobs:
             CC=clang CLANG_TRIPLE=aarch64-linux-gnu-
             CROSS_COMPILE=aarch64-linux-gnu-
             HOSTCC=gcc HOSTCXX=g++
-            # Prima's Kbuild only defines FEATURE_WLAN_SW_PTA when this
-            # make variable is set; without it its fallback branch does
-            # not compile. It is not a Kconfig symbol.
-            CONFIG_WLAN_FEATURE_SW_PTA=y
           )
           export PATH="$HOME/clang/bin:$PATH"
 
@@ -168,7 +164,22 @@ jobs:
             CC=clang CLANG_TRIPLE=aarch64-linux-gnu-
             CROSS_COMPILE=aarch64-linux-gnu-
             HOSTCC=gcc HOSTCXX=g++
+            # Prima's in-tree build does not set the feature block that its
+            # Android.mk build sets. Without these its fallback branches do
+            # not compile. They are make variables, not Kconfig symbols.
+            CONFIG_PRIMA_WLAN_LFR=y
+            CONFIG_PRIMA_WLAN_LFR_MBB=y
+            CONFIG_PRIMA_WLAN_OKC=y
+            CONFIG_PRIMA_WLAN_11AC_HIGH_TP=y
+            CONFIG_WLAN_FEATURE_SAE=y
             CONFIG_WLAN_FEATURE_SW_PTA=y
+            CONFIG_WLAN_AKM_SUITE_OWE=y
+            CONFIG_MDNS_OFFLOAD_SUPPORT=y
+            CONFIG_QCOM_TDLS=y
+            CONFIG_QCOM_VOWIFI_11R=y
+            CONFIG_WLAN_FEATURE_11W=y
+            CONFIG_ENABLE_LINUX_REG=y
+            CONFIG_WLAN_OFFLOAD_PACKETS=y
           )
           # Image.gz-dtb appends the dtbs it finds when the Makefile is parsed,
           # so a clean tree needs dtbs built in a separate make run first.

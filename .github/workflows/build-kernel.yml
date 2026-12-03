@@ -145,6 +145,9 @@ jobs:
           need 'CONFIG_IP6_NF_NAT=y'
           need 'CONFIG_IP6_NF_TARGET_MASQUERADE=y'
           need 'CONFIG_PRONTO_WLAN=y'
+          need 'CONFIG_PSTORE=y'
+          need 'CONFIG_PSTORE_RAM=y'
+          need 'CONFIG_PSTORE_CONSOLE=y'
           need 'CONFIG_LOCALVERSION="-Mi8937v2"'
           need 'CONFIG_LOCALVERSION_AUTO=y'
           need '# CONFIG_MODULE_SIG is not set'
@@ -189,6 +192,8 @@ jobs:
           image=out/arch/arm64/boot/Image.gz-dtb
           test -s "$image"
           test -s out/arch/arm64/boot/dts/xiaomi-msm8937/rolex.dtb
+          # PSTORE_RAM binds to this node; without it the driver never loads.
+          grep -aq 'ramoops' out/arch/arm64/boot/dts/xiaomi-msm8937/rolex.dtb
           grep -aq 'xiaomi,rolex' "$image"
           test "$(stat -c%s "$image")" -gt "$(stat -c%s out/arch/arm64/boot/Image.gz)"
 

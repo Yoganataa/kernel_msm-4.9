@@ -1,0 +1,207 @@
+name: build-kernel
+
+# Builds the 4.9.337 kernel for the Redmi 4A (rolex) from the commit the
+# installed LineageOS 18.1 ROM runs, with BakaSU and the Droidspaces options.
+# Manual dispatch only: the zip is flashed by hand, so a bad build never
+# replaces a working boot image on its own.
+
+on:
+  workflow_dispatch:
+    inputs:
+      bakasu_ref:
+        description: "BakaSU tag or commit to build in"
+        required: true
+        default: "v4.2.0-rc3"
+
+permissions:
+  contents: read
+
+env:
+  # Kernel commit the installed ROM reports (4.9.337-Mi8937v2-g1be17e85c390).
+  KERNEL_COMMIT: 1be17e85c390a9e20a15e410837b151b5f1bcd3d
+  # The manifest-linked trees, pinned to their December 2024 state. The
+  # techpack and prima branches moved after the ROM was built.
+  DTS_MSM8937: dedb5f8091aae81058865d385241d2eedb72e4fe
+  DTS_SDM439: 1bc2b1a03fb41c857a478d5fef2aba8542193863
+  TECHPACK_MSM8937: 2f2d43753daeb62690b71f40623c60d44d08c688
+  TECHPACK_SDM439: f4af23238f657042c1d5c423259de3e5d63965f4
+  AUDIO_LEGACY: 81fb02b9b77e825d5d2d48a4f938af9df96f8bd3
+  CAMERA_LEGACY: 967ee577d34181cc0f1749e7719a47e0775a1a91
+  CAMERA_LEGACY_M: 4857645dce8f510523fb987c25960a674c888a4a
+  PRIMA: 478d23c94c1f76532a0e228d9549c59454917553
+  CLANG_URL: https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/tags/android-12.1.0_r27/clang-r416183b1.tar.gz
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison flex libssl-dev libelf-dev zip gcc-aarch64-linux-gnu
+
+      - name: clang
+        run: |
+          mkdir -p "$HOME/clang"
+          curl -fsSL "$CLANG_URL" | tar -xz -C "$HOME/clang"
+          "$HOME/clang/bin/clang" --version
+
+      - name: linked kernel trees
+        run: |
+          set -euo pipefail
+          clone_at() {
+            local url="$1" dir="$2" sha="$3"
+            rm -rf "$dir"
+            git init -q "$dir"
+            git -C "$dir" remote add origin "$url"
+            git -C "$dir" fetch -q --depth=1 origin "$sha"
+            git -C "$dir" checkout -q FETCH_HEAD
+          }
+
+          clone_at https://github.com/Mi-Thorium/kernel_devicetree_xiaomi-msm8937 \
+            arch/arm64/boot/dts/xiaomi-msm8937 "$DTS_MSM8937"
+          clone_at https://github.com/Mi-Thorium/kernel_devicetree_xiaomi-sdm439 \
+            arch/arm64/boot/dts/xiaomi-sdm439 "$DTS_SDM439"
+          clone_at https://github.com/Mi-Thorium/kernel_techpack_xiaomi-msm8937 \
+            techpack/xiaomi-msm8937 "$TECHPACK_MSM8937"
+          clone_at https://github.com/Mi-Thorium/kernel_techpack_xiaomi-sdm439 \
+            techpack/xiaomi-sdm439 "$TECHPACK_SDM439"
+          clone_at https://github.com/Mi-Thorium/kernel_techpack_audio-legacy \
+            techpack/audio-legacy "$AUDIO_LEGACY"
+          clone_at https://github.com/Mi-Thorium/kernel_techpack_camera-legacy \
+            techpack/camera-legacy "$CAMERA_LEGACY"
+          clone_at https://github.com/Mi-Thorium/kernel_techpack_camera-legacy \
+            techpack/camera-legacy-m "$CAMERA_LEGACY_M"
+          clone_at https://github.com/Mi-Thorium/vendor_qcom_opensource_wlan_prima \
+            drivers/staging/prima "$PRIMA"
+
+          # The tree asks for these directories; an empty one is a make error.
+          test -f arch/arm64/boot/dts/xiaomi-msm8937/rolex.dts
+          test -f techpack/xiaomi-msm8937/Kconfig
+          test -f drivers/staging/prima/Kconfig
+
+      - name: bakasu
+        env:
+          BAKASU_REF: ${{ inputs.bakasu_ref }}
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://raw.githubusercontent.com/Baka-SU/BakaSU/${BAKASU_REF}/kernel/setup.sh" \
+            -o "$RUNNER_TEMP/bakasu-setup.sh"
+          # The tag still points at the old repo name; avoid the redirect.
+          sed -i 's|https://github.com/ReSukiSU/ReSukiSU|https://github.com/Baka-SU/BakaSU|' \
+            "$RUNNER_TEMP/bakasu-setup.sh"
+          bash "$RUNNER_TEMP/bakasu-setup.sh" "$BAKASU_REF"
+          test -f drivers/kernelsu/Kconfig
+          grep -q 'kernelsu' drivers/Makefile
+
+      - name: manual hooks
+        run: python3 scripts/bakasu_hooks.py "$GITHUB_WORKSPACE"
+
+      - name: config
+        run: |
+          set -euo pipefail
+          printf '%s' '-g1be17e85c390' > .scmversion
+
+          make_args=(
+            O=out ARCH=arm64
+            CC=clang CLANG_TRIPLE=aarch64-linux-gnu-
+            CROSS_COMPILE=aarch64-linux-gnu-
+            HOSTCC=gcc HOSTCXX=g++
+          )
+          export PATH="$HOME/clang/bin:$PATH"
+
+          make "${make_args[@]}" vendor/msm8937-perf_defconfig
+          cp out/.config out/.config.base
+          scripts/kconfig/merge_config.sh -m -O out out/.config.base \
+            arch/arm64/configs/vendor/xiaomi/msm8937/common.config \
+            arch/arm64/configs/vendor/xiaomi/msm8937/mi8937.config \
+            droidspaces.config
+          make "${make_args[@]}" olddefconfig
+
+          need() {
+            grep -qx "$1" out/.config || { echo "missing $1" >&2; exit 1; }
+          }
+          need 'CONFIG_KSU=y'
+          need 'CONFIG_KSU_MANUAL_HOOK=y'
+          need 'CONFIG_SYSVIPC=y'
+          need 'CONFIG_POSIX_MQUEUE=y'
+          need 'CONFIG_UTS_NS=y'
+          need 'CONFIG_IPC_NS=y'
+          need 'CONFIG_PID_NS=y'
+          need 'CONFIG_NET_NS=y'
+          need 'CONFIG_CGROUP_DEVICE=y'
+          need 'CONFIG_DEVTMPFS=y'
+          need 'CONFIG_CFS_BANDWIDTH=y'
+          need 'CONFIG_CGROUP_PIDS=y'
+          need 'CONFIG_CGROUP_NET_PRIO=y'
+          need 'CONFIG_USER_NS=y'
+          need 'CONFIG_MACVLAN=y'
+          need 'CONFIG_VETH=y'
+          need 'CONFIG_IP6_NF_NAT=y'
+          need 'CONFIG_IP6_NF_TARGET_MASQUERADE=y'
+          need 'CONFIG_PRONTO_WLAN=y'
+          need 'CONFIG_LOCALVERSION="-Mi8937v2"'
+          need 'CONFIG_LOCALVERSION_AUTO=y'
+          need '# CONFIG_MODULE_SIG is not set'
+          need 'CONFIG_MODVERSIONS=y'
+          need '# CONFIG_KSU_TRACEPOINT_HOOK is not set'
+
+          release=$(make "${make_args[@]}" -s kernelrelease)
+          echo "kernel release: $release"
+          test "$release" = '4.9.337-Mi8937v2-g1be17e85c390'
+
+      - name: build
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/clang/bin:$PATH"
+          make_args=(
+            O=out ARCH=arm64
+            CC=clang CLANG_TRIPLE=aarch64-linux-gnu-
+            CROSS_COMPILE=aarch64-linux-gnu-
+            HOSTCC=gcc HOSTCXX=g++
+          )
+          # Image.gz-dtb appends the dtbs it finds when the Makefile is parsed,
+          # so a clean tree needs dtbs built in a separate make run first.
+          make "${make_args[@]}" -j"$(nproc)" dtbs
+          make "${make_args[@]}" -j"$(nproc)" Image.gz-dtb
+
+          image=out/arch/arm64/boot/Image.gz-dtb
+          test -s "$image"
+          test -s out/arch/arm64/boot/dts/xiaomi-msm8937/rolex.dtb
+          grep -aq 'xiaomi,rolex' "$image"
+          test "$(stat -c%s "$image")" -gt "$(stat -c%s out/arch/arm64/boot/Image.gz)"
+
+      - name: package
+        run: |
+          set -euo pipefail
+          image="$GITHUB_WORKSPACE/out/arch/arm64/boot/Image.gz-dtb"
+          git clone --depth=1 https://github.com/osm0sis/AnyKernel3 "$RUNNER_TEMP/ak3"
+          cp "$image" "$RUNNER_TEMP/ak3/"
+
+          cd "$RUNNER_TEMP/ak3"
+          sed -i 's|^kernel.string=.*|kernel.string=rolex 4.9.337 + BakaSU + Droidspaces|' anykernel.sh
+          sed -i 's|^do.devicecheck=.*|do.devicecheck=0|' anykernel.sh
+          sed -i 's|^do.modules=.*|do.modules=0|' anykernel.sh
+          sed -i 's|^do.systemless=.*|do.systemless=0|' anykernel.sh
+          sed -i 's|^BLOCK=.*|BLOCK=/dev/block/bootdevice/by-name/boot;|' anykernel.sh
+          sed -i 's|^IS_SLOT_DEVICE=.*|IS_SLOT_DEVICE=0;|' anykernel.sh
+          test -f Image.gz-dtb
+          test "$(grep -c '^BLOCK=/dev/block/bootdevice/by-name/boot;' anykernel.sh)" -eq 1
+
+          rm -rf .git
+          zip -r9 "$RUNNER_TEMP/rolex-kernel.zip" . -x '.git/*' -x '*.zip'
+          cd "$GITHUB_WORKSPACE"
+          sha256sum "$RUNNER_TEMP/rolex-kernel.zip" "$image" | tee "$RUNNER_TEMP/sha256.txt"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rolex-kernel-${{ github.run_number }}
+          path: |
+            ${{ runner.temp }}/rolex-kernel.zip
+            ${{ runner.temp }}/sha256.txt
+          if-no-files-found: error

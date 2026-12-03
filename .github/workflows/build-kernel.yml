@@ -112,6 +112,10 @@ jobs:
             CC=clang CLANG_TRIPLE=aarch64-linux-gnu-
             CROSS_COMPILE=aarch64-linux-gnu-
             HOSTCC=gcc HOSTCXX=g++
+            # Prima's Kbuild only defines FEATURE_WLAN_SW_PTA when this
+            # make variable is set; without it its fallback branch does
+            # not compile. It is not a Kconfig symbol.
+            CONFIG_WLAN_FEATURE_SW_PTA=y
           )
           export PATH="$HOME/clang/bin:$PATH"
 
@@ -164,6 +168,7 @@ jobs:
             CC=clang CLANG_TRIPLE=aarch64-linux-gnu-
             CROSS_COMPILE=aarch64-linux-gnu-
             HOSTCC=gcc HOSTCXX=g++
+            CONFIG_WLAN_FEATURE_SW_PTA=y
           )
           # Image.gz-dtb appends the dtbs it finds when the Makefile is parsed,
           # so a clean tree needs dtbs built in a separate make run first.

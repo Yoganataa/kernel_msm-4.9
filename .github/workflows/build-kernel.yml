@@ -80,6 +80,11 @@ jobs:
           clone_at https://github.com/Mi-Thorium/vendor_qcom_opensource_wlan_prima \
             drivers/staging/prima "$PRIMA"
 
+          # cfg80211 may pass a NULL channel to mgmt_tx; the pinned prima
+          # revision dereferences it and panics.  Patch it before building.
+          git -C drivers/staging/prima apply \
+            "$GITHUB_WORKSPACE/.github/patches/prima-mgmt-tx-null-chan.patch"
+
           # The tree asks for these directories; an empty one is a make error.
           test -f arch/arm64/boot/dts/xiaomi-msm8937/rolex.dts
           test -f techpack/xiaomi-msm8937/Kconfig

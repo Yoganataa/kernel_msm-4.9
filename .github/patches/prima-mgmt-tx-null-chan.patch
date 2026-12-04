@@ -1,0 +1,28 @@
+diff --git a/CORE/HDD/src/wlan_hdd_p2p.c b/CORE/HDD/src/wlan_hdd_p2p.c
+index b30046fc..c1adaf9c 100644
+--- a/CORE/HDD/src/wlan_hdd_p2p.c
++++ b/CORE/HDD/src/wlan_hdd_p2p.c
+@@ -1462,6 +1462,23 @@ int __wlan_hdd_mgmt_tx( struct wiphy *wiphy, struct net_device *dev,
+             home_ch = pGoAdapter->sessionCtx.ap.operatingChannel;
+     }
+ 
++    /*
++     * nl80211 may omit NL80211_ATTR_WIPHY_FREQ.  cfg80211 then passes a
++     * NULL channel and expects the driver to use the current one; reading
++     * chan->center_freq below would fault.
++     */
++    if (chan == NULL)
++    {
++        if (home_ch == 0)
++        {
++            hddLog(VOS_TRACE_LEVEL_ERROR,
++                   "%s: no current channel for management frame", __func__);
++            return -EINVAL;
++        }
++        wait = 0;
++        goto send_frame;
++    }
++
+     //If GO adapter exists and operating on same frequency
+     //then we will not request remain on channel
+     if (ieee80211_frequency_to_channel(chan->center_freq) == home_ch)

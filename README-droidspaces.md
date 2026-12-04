@@ -6,8 +6,9 @@ Redmi 4A (`rolex`) kernel work.
 It is based on `Mi-Thorium/kernel_msm-4.9` at
 `1be17e85c390a9e20a15e410837b151b5f1bcd3d`, the commit the installed
 LineageOS 18.1 ROM reports as `4.9.337-Mi8937v2-g1be17e85c390`.
-No kernel source is changed on this branch: the CI run adds BakaSU and the
-manual hooks before compiling.
+No kernel source is changed on this branch: the CI run adds BakaSU, the
+manual hooks, and one patch to the pinned Prima WLAN driver before
+compiling.
 
 ## Build
 
@@ -17,7 +18,9 @@ Actions tab. It runs on `ubuntu-22.04` and:
 1. Clones the manifest-linked trees that the kernel source expects but does
    not contain: the Xiaomi devicetrees, the techpacks, and the Prima WLAN
    driver. Each is pinned to its December 2024 commit, because those branches
-   moved after the ROM was built.
+   moved after the ROM was built. It then applies
+   `.github/patches/prima-mgmt-tx-null-chan.patch` to Prima: cfg80211 may
+   pass a NULL channel to `mgmt_tx`, and the pinned revision dereferences it.
 2. Installs AOSP clang `r416183b1` (12.0.5) and uses the distro
    `aarch64-linux-gnu` binutils, the usual combination for a 4.9 Android
    kernel.
@@ -54,6 +57,7 @@ This is a personal development kernel. It is not a general-purpose release.
 | Path | Purpose |
 |---|---|
 | `.github/workflows/build-kernel.yml` | The manual build, with every dependency pinned |
+| `.github/patches/prima-mgmt-tx-null-chan.patch` | NULL-channel guard for the pinned Prima `mgmt_tx` |
 | `droidspaces.config` | BakaSU manual-hook options, Droidspaces options, ABI pins |
 | `scripts/bakasu_hooks.py` | Rewires the in-tree static hook call sites to BakaSU's manual hooks |
 | `README-droidspaces.md` | This file |

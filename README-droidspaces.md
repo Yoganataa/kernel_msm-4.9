@@ -21,9 +21,9 @@ Actions tab. It runs on `ubuntu-22.04` and:
    moved after the ROM was built. It then applies
    `.github/patches/prima-mgmt-tx-null-chan.patch` to Prima: cfg80211 may
    pass a NULL channel to `mgmt_tx`, and the pinned revision dereferences it.
-2. Installs AOSP clang `r416183b1` (12.0.5) and uses the distro
-   `aarch64-linux-gnu` binutils, the usual combination for a 4.9 Android
-   kernel.
+2. Installs AOSP clang `r416183b1` (12.0.7) from a GitHub mirror and uses
+   the distro `aarch64-linux-gnu` binutils, the usual combination for a 4.9
+   Android kernel.
 3. Runs BakaSU's `kernel/setup.sh` at `v4.2.0-rc3`, then
    `scripts/bakasu_hooks.py` to wire the manual hooks.
 4. Merges `vendor/msm8937-perf_defconfig` with the Xiaomi fragments and

@@ -29,7 +29,9 @@ env:
   CAMERA_LEGACY: 967ee577d34181cc0f1749e7719a47e0775a1a91
   CAMERA_LEGACY_M: 4857645dce8f510523fb987c25960a674c888a4a
   PRIMA: 478d23c94c1f76532a0e228d9549c59454917553
-  CLANG_URL: https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/tags/android-12.1.0_r27/clang-r416183b1.tar.gz
+  # android.googlesource.com's +archive endpoint returns 503 to Actions
+  # runners; this GitHub mirror is the same clang build (7485623).
+  CLANG_URL: https://github.com/crdroidandroid/android_prebuilts_clang_host_linux-x86_clang-r416183b1/archive/refs/heads/11.0.tar.gz
 
 jobs:
   build:
@@ -48,8 +50,9 @@ jobs:
       - name: clang
         run: |
           mkdir -p "$HOME/clang"
-          curl -fsSL "$CLANG_URL" | tar -xz -C "$HOME/clang"
+          curl -fsSL "$CLANG_URL" | tar -xz -C "$HOME/clang" --strip-components=1
           "$HOME/clang/bin/clang" --version
+          "$HOME/clang/bin/clang" --version | grep -q 'clang version 12.0.7'
 
       - name: linked kernel trees
         run: |
